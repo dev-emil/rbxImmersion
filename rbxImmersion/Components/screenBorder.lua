@@ -28,44 +28,30 @@ function Border:_createBorder()
 	screenGui.ScreenInsets = Enum.ScreenInsets.None
 	screenGui.ClipToDeviceSafeArea = true
 	screenGui.Enabled = false
+	screenGui.DisplayOrder = 10
 
-	local canvas = Instance.new("CanvasGroup")
-	canvas.Parent = screenGui
-	canvas.BackgroundTransparency = 1
-	canvas.GroupColor3 = Color3.fromRGB(255,255,255)
-	canvas.Size = UDim2.fromScale(1,1)
-	canvas.Interactable = false
-	canvas.GroupTransparency = 1
+	local frame = Instance.new("Frame", screenGui)
+	frame.Name = "Border"
+	frame.Size = UDim2.fromScale(1,1)
+	frame.BackgroundTransparency = 1
+	frame.Interactable = false
 
-	local controllingGradient = Instance.new("UIGradient")
-	controllingGradient.Parent = canvas
+	local shadow = Instance.new("UIShadow", frame)
+	shadow.Color = Color3.fromRGB(255, 255, 255)
+	shadow.Inset = true
+	shadow.BlurRadius = UDim.new(0.1,0)
+
+	local gradient = Instance.new("UIGradient", shadow)
+
+	gradient.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.975, 1),
+		NumberSequenceKeypoint.new(1, 1),
+	})
 
 	self.Gui = screenGui
-	self.Canvas = canvas
-	self.Gradient = controllingGradient
-
-	local rotation = 0
-
-	for i = 1, 4 do
-		local frame = Instance.new("Frame")
-		frame.Parent = canvas
-		frame.AnchorPoint = Vector2.new(0.5, 0.5)
-		frame.Size = UDim2.fromScale(1, 1)
-		frame.Position = UDim2.fromScale(0.5, 0.5)
-		frame.BackgroundColor3 = Color3.fromRGB(255,255,255)
-		frame.Name = i
-
-		local gradient = Instance.new("UIGradient")
-		gradient.Rotation = rotation
-		gradient.Parent = frame
-
-		gradient.Transparency = NumberSequence.new{
-			NumberSequenceKeypoint.new(0, 1),
-			NumberSequenceKeypoint.new(0.975, 1),
-			NumberSequenceKeypoint.new(1, 0.5),
-		}
-		rotation += 90
-	end
+	self.Frame = frame
+	self.Gradient = gradient
 end
 
 -- Constructor
@@ -98,12 +84,54 @@ end
 
 -- Fades the transparency to x in y seconds
 function Border:Fade(Time: number, Transparency: number)
+	if self._fadeTween then
+		self._fadeTween:Cancel()
+	end
+
+	if self._fadeConnection then
+		self._fadeConnection:Disconnect()
+	end
+
+	if self._fadeValue then
+		self._fadeValue:Destroy()
+	end
+
+	local current = self._currentTransparency or 1
+
+	local value = Instance.new("NumberValue")
+	value.Value = current
+
+	self._fadeValue = value
+	self._currentTransparency = current
+
+	self._fadeConnection = value.Changed:Connect(function(newValue)
+		self._currentTransparency = newValue
+
+		self.Gradient.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, newValue),
+			NumberSequenceKeypoint.new(0.975, newValue),
+			NumberSequenceKeypoint.new(1, newValue),
+		})
+	end)
+
 	local tween = TweenService:Create(
-		self.Canvas,
+		value,
 		TweenInfo.new(Time),
-		{GroupTransparency = Transparency}
+		{Value = Transparency}
 	)
+
+	self._fadeTween = tween
 	tween:Play()
+
+	tween.Completed:Once(function()
+		if self._fadeTween == tween then
+			self._fadeConnection:Disconnect()
+			self._fadeConnection = nil
+			self._fadeValue:Destroy()
+			self._fadeValue = nil
+			self._fadeTween = nil
+		end
+	end)
 end
 
 -- Change the borders color with a ColorSequence to have multiple colors in the border
